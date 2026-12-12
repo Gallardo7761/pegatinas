@@ -1,0 +1,23 @@
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          sso:
+            provider: dev
+        provider:
+          dev:
+            authorization-uri: http://localhost:9/authorize
+            token-uri: http://localhost:9/token
+            jwk-set-uri: http://localhost:9/jwks
+            user-info-uri: http://localhost:9/userinfo
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+pegatinas:
+  storage-dir: ${STORAGE_DIR:./data/stickers}
+  dev-login: true

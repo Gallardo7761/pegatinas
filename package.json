@@ -1,0 +1,24 @@
+{
+  "name": "pegatinas",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dev:api": "vite --mode api"
+  },
+  "dependencies": {
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "lucide-react": "^0.460.0",
+    "motion": "^15.0.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.0.0"
+  }
+}

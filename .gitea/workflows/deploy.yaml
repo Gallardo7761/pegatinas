@@ -1,0 +1,98 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  WEB_IMAGE: git.killobyte.es/gallardo7761/pegatinas-web
+  API_IMAGE: git.killobyte.es/gallardo7761/pegatinas-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    container:
+      image: catthehacker/ubuntu:act-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Versioning
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^ *"version": *"\(.*\)",*$/\1/p' package.json | head -n 1)
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::La versión de package.json no es major.minor.fix: '$VERSION'"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::v$VERSION ya está publicada. Sube la versión en package.json."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Login Registry
+        uses: docker/login-action@v3
+        with:
+          registry: git.killobyte.es
+          username: ${{ gitea.actor }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker compose build
+
+      - name: Tests
+        run: |
+          docker build --target test -t pegatinas-api-test ./api
+          docker run --rm --network host \
+            -e TESTCONTAINERS_HOST_OVERRIDE=localhost \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            pegatinas-api-test
+
+      - name: Push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for image in "$WEB_IMAGE" "$API_IMAGE"; do
+            docker tag "$image:$VERSION" "$image:latest"
+            docker push "$image:$VERSION"
+            docker push "$image:latest"
+          done
+
+      - name: Container
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          OIDC_CLIENT_SECRET: ${{ secrets.OIDC_CLIENT_SECRET }}
+        run: |
+          for secret in DB_PASSWORD OIDC_CLIENT_SECRET; do
+            if [ -z "$(printenv "$secret")" ]; then
+              echo "::error::Falta el secreto $secret en el repo."
+              exit 1
+            fi
+          done
+          for net in proxy_net infra_internal auth_net; do
+            if ! docker network inspect "$net" > /dev/null 2>&1; then
+              echo "::error::Falta la red $net."
+              exit 1
+            fi
+          done
+          docker compose up -d --no-build --remove-orphans
+
+      - name: Git tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Clean orphan images
+        run: |
+          docker image rm pegatinas-api-test || true
+          docker image prune -f

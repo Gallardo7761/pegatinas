@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: pegatinas-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pegatinas}
+    username: ${DB_USER:pegatinas}
+    password: ${DB_PASSWORD:pegatinas}
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 100MB
+  security:
+    oauth2:
+      client:
+        registration:
+          sso:
+            provider: sso
+            client-id: ${OIDC_CLIENT_ID:pegatinas}
+            client-secret: ${OIDC_CLIENT_SECRET:}
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid,profile,email
+        provider:
+          sso:
+            issuer-uri: ${OIDC_ISSUER_URI:}
+            user-name-attribute: sub
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+    session:
+      cookie:
+        name: PEGATINAS_SESSION
+        http-only: true
+        secure: ${COOKIE_SECURE:true}
+        same-site: lax
+      timeout: 30d
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+pegatinas:
+  storage-dir: ${STORAGE_DIR:/data/stickers}
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  media:
+    ffmpeg: ${FFMPEG:ffmpeg}
+    ffprobe: ${FFPROBE:ffprobe}

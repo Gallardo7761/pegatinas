@@ -1,0 +1,60 @@
+name: pegatinas
+
+services:
+  api:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    pids_limit: 512
+    image: git.killobyte.es/gallardo7761/pegatinas-api:${VERSION:-latest}
+    build: ./api
+    container_name: pegatinas-api
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/pegatinas}
+      DB_USER: ${DB_USER:-pegatinas}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-https://id.killobyte.es}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-pegatinas-sso-id}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      FRONTEND_URL: ${FRONTEND_URL:-https://pegatinas.killobyte.es}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    volumes:
+      - ${STICKERS_DIR:-/mnt/storage/stickers}:/data/stickers
+    networks:
+      - default
+      - infra_internal
+      - auth_net
+
+  web:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
+    mem_limit: 128m
+    pids_limit: 128
+    image: git.killobyte.es/gallardo7761/pegatinas-web:${VERSION:-latest}
+    build: .
+    container_name: pegatinas-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    networks:
+      - default
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true
+  infra_internal:
+    external: true
+  auth_net:
+    external: true
