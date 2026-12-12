@@ -9,8 +9,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WEB_IMAGE: git.killobyte.es/gallardo7761/pegatinas-web
-  API_IMAGE: git.killobyte.es/gallardo7761/pegatinas-api
+  REGISTRY: gitea:3000
+  WEB_IMAGE: gallardo7761/pegatinas-web
+  API_IMAGE: gallardo7761/pegatinas-api
 
 jobs:
   deploy:
@@ -35,35 +36,43 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Login Registry
-        uses: docker/login-action@v3
+      - name: Buildx
+        uses: docker/setup-buildx-action@v3
         with:
-          registry: git.killobyte.es
-          username: ${{ gitea.actor }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
+          driver-opts: network=${{ vars.DOCKER_NETWORK || 'ci_net' }}
+          buildkitd-config-inline: |
+            [registry."${{ env.REGISTRY }}"]
+              http = true
+              insecure = true
 
-      - name: Image
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: docker compose build
+      - name: Login Registry
+        run: |
+          mkdir -p ~/.docker
+          auth=$(printf '%s:%s' '${{ gitea.actor }}' '${{ secrets.REGISTRY_TOKEN }}' | base64 -w0)
+          printf '{"auths":{"%s":{"auth":"%s"}}}' "$REGISTRY" "$auth" > ~/.docker/config.json
 
       - name: Tests
         run: |
-          docker build --target test -t pegatinas-api-test ./api
+          docker buildx build ./api --target test --load -t pegatinas-api-test \
+            --cache-from "type=registry,ref=$REGISTRY/$API_IMAGE:cache"
           docker run --rm --network host \
             -e TESTCONTAINERS_HOST_OVERRIDE=localhost \
             -v /var/run/docker.sock:/var/run/docker.sock \
             pegatinas-api-test
 
-      - name: Push
+      - name: Images
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          for image in "$WEB_IMAGE" "$API_IMAGE"; do
-            docker tag "$image:$VERSION" "$image:latest"
-            docker push "$image:$VERSION"
-            docker push "$image:latest"
-          done
+          build() {
+            docker buildx build "$1" \
+              --cache-from "type=registry,ref=$REGISTRY/$2:cache" \
+              --cache-to "type=registry,ref=$REGISTRY/$2:cache,mode=max,image-manifest=true,oci-mediatypes=true" \
+              --output "type=image,\"name=$REGISTRY/$2:$VERSION,$REGISTRY/$2:latest\",push=true" \
+              --output "type=docker,\"name=git.killobyte.es/$2:$VERSION,git.killobyte.es/$2:latest\""
+          }
+          build . "$WEB_IMAGE"
+          build ./api "$API_IMAGE"
 
       - name: Container
         env:
