@@ -117,7 +117,7 @@ export function UploadDialog({ onClose, onUpload, onUploaded }) {
           >
             <Lock size={28} />
           </motion.div>
-          <h3>Solo para la panda</h3>
+          <h3>Solo para usuarios registrados</h3>
           <p className="muted">Entra con la misma cuenta que usas en el resto de servicios para poder subir stickers.</p>
           <button className="btn primary lg" onClick={login} disabled={loading}>
             <KeyRound size={18} /> {loading ? 'Conectando…' : 'Entrar con SSO'}
