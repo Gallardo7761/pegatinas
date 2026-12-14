@@ -13,6 +13,8 @@
   --kb-accent-soft: #f6cba8;
   --kb-link: #1f6b45;
   --kb-link-visited: #8f3d10;
+  --kb-raised: #ffffff;
+  --kb-faint: #8a998f;
 
   /* Roles de la UI */
   --bg: var(--kb-paper);
@@ -362,16 +364,24 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .pack-actions { display: flex; align-items: center; gap: 0.15rem; }
 
 /* Footer adaptado de css/footer.css del tema killobyte */
-kb-footer { display: block; width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 1.25rem; }
+kb-footer { display: block; margin-top: 2rem; border-top: 1px solid var(--kb-rule); background: var(--kb-raised); }
 .kb-footer {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 2ch;
-  padding: 0.9rem 0 1.5rem; border-top: 1px solid var(--kb-rule);
-  font: 0.8rem/1.65 var(--font-mono); font-variation-settings: normal; color: var(--muted);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  width: min(100% - 2.5rem, 1240px - 2.5rem);
+  margin-inline: auto;
+  border-inline: 1px solid var(--kb-rule-soft);
+  background: var(--kb-rule-soft);
+  font: 0.8rem/1.65 var(--font-mono); font-variation-settings: normal; color: var(--kb-ink);
 }
+.kb-footer__cell { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.8rem 1.6ch 1rem; background: var(--kb-raised); }
+.kb-footer__label { font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kb-faint); }
 .kb-footer a { color: var(--kb-link); text-underline-offset: 3px; }
 .kb-footer a:hover { color: var(--kb-accent); }
 .kb-footer__heart { color: var(--kb-accent); }
-.kb-footer__links { display: flex; gap: 2ch; }
+.kb-footer__links { display: flex; flex-wrap: wrap; gap: 0 2ch; }
 
 .toasts { position: fixed; z-index: 60; top: 5rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; }
 .toast {
@@ -397,7 +407,7 @@ kb-footer { display: block; width: 100%; max-width: 1240px; margin: 0 auto; padd
   .header-actions { gap: 0.4rem; }
   .header-actions .btn { width: 42px; padding: 0; }
   .main { padding-inline: 0.9rem; }
-  kb-footer { padding-inline: 0.9rem; }
+  .kb-footer { width: calc(100% - 1.8rem); }
   .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.6rem; }
   .card { padding: 0.4rem; border-radius: 16px; }
   .card-meta .avatar { display: none; }
