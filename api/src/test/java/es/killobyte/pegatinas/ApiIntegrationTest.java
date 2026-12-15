@@ -221,8 +221,6 @@ class ApiIntegrationTest {
 				List.of(meta("Uno", null, null), meta("Dos", null, null), meta("Tres", null, null), meta("Cuatro", null, null)));
 		List<String> statics = List.of(id(st, 0), id(st, 1), id(st, 2));
 
-		postPack(ANA, draft("Mezcla", List.of(id(st, 0), id(st, 1), id(st, 3)), null)).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("mezclar")));
 		postPack(ANA, draft("Corto", statics.subList(0, 2), null)).andExpect(status().isBadRequest());
 		postPack(ANA, draft("Icono raro", statics, id(st, 3))).andExpect(status().isBadRequest());
 		postPack(ANA, draft("  ", statics, null)).andExpect(status().isBadRequest());
@@ -312,17 +310,31 @@ class ApiIntegrationTest {
 	}
 
 	@Test
-	void replacingTheFileCannotBreakAPack() throws Exception {
-		JsonNode st = upload(ANA, List.of(file("1.png", png), file("2.png", png), file("3.png", png)),
-				List.of(meta("Uno", null, null), meta("Dos", null, null), meta("Tres", null, null)));
-		postPack(ANA, draft("Estático", List.of(id(st, 0), id(st, 1), id(st, 2)), null)).andExpect(status().isCreated());
-		mvc.perform(edit(id(st, 0), meta("Uno", null, null), new MockMultipartFile("file", "b.gif", "image/gif", gif))
-			.with(ANA).with(csrf()))
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("«Estático»")));
-		assertThat(getJson("/stickers?type=animated").get("total").asInt()).isZero();
-		mvc.perform(edit(id(st, 0), meta("Uno", null, null), new MockMultipartFile("file", "a.png", "image/png", png))
-			.with(ANA).with(csrf())).andExpect(status().isOk());
+	void mixedPacksExportStaticsAsAnimated() throws Exception {
+		JsonNode st = upload(ANA, List.of(file("1.png", png), file("2.png", png), file("3.png", png), file("4.gif", gif)),
+				List.of(meta("Uno", null, null), meta("Dos", null, null), meta("Tres", null, null), meta("Cuatro", null, null)));
+		List<String> ids = List.of(id(st, 0), id(st, 1), id(st, 2), id(st, 3));
+		JsonNode pack = json.readTree(postPack(ANA, draft("Mixto", ids, id(st, 0)))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+		assertThat(pack.get("animated").asBoolean()).isTrue();
+
+		Map<String, byte[]> zip = exportZip(draft("Mixto", ids, null));
+		for (String id : ids) {
+			byte[] webp = zip.entrySet().stream().filter(e -> e.getKey().contains(id)).findFirst().orElseThrow().getValue();
+			Path f = Files.write(fixtures.resolve("mixed.webp"), webp);
+			assertThat(frames(f)).as(id).isGreaterThan(1);
+			assertThat(probe(f)).isEqualTo("512x512");
+			assertThat(webp.length).isLessThanOrEqualTo(500_000);
+		}
+		// En la biblioteca siguen siendo estáticos
+		assertThat(getJson("/stickers?type=static").get("total").asInt()).isEqualTo(3);
+
+		Map<String, byte[]> statics = exportZip(draft("Solo estáticos", ids.subList(0, 3), null));
+		for (var e : statics.entrySet()) {
+			if (e.getKey().endsWith(".webp")) {
+				assertThat(frames(Files.write(fixtures.resolve("static.webp"), e.getValue()))).isEqualTo(1);
+			}
+		}
 	}
 
 	@Test
@@ -417,6 +429,20 @@ class ApiIntegrationTest {
 			}
 		}
 		return out;
+	}
+
+	private Map<String, byte[]> exportZip(String draft) throws Exception {
+		MvcResult ex = mvc.perform(post("/packs/export").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(draft))
+			.andExpect(request().asyncStarted()).andReturn();
+		return unzip(mvc.perform(asyncDispatch(ex)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+	}
+
+	private static int frames(Path f) throws Exception {
+		var p = new ProcessBuilder("ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+				"stream=nb_read_packets", "-of", "csv=p=0", f.toString()).start();
+		String out = new String(p.getInputStream().readAllBytes()).strip();
+		p.waitFor();
+		return Integer.parseInt(out);
 	}
 
 	private static String probe(Path f) throws Exception {

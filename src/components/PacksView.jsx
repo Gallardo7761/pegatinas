@@ -5,6 +5,7 @@ import { api, PACK_MIN } from '../api'
 import { useAuth } from '../auth'
 import { usePaginated } from '../usePaginated'
 import { LoadMore } from './LoadMore'
+import { packKind } from './PackTray'
 import { Avatar, StickerArt } from './Sticker'
 
 const PAGE_SIZE = 12
@@ -98,7 +99,7 @@ export function PacksView({ refreshKey, onDownload, onEdit, onDelete, onGoLibrar
                           </span>
                         ) : (
                           <span className="muted small">
-                            {items.length} stickers · {p.animated ? 'animado' : 'estático'} · {p.downloads} descargas
+                            {items.length} stickers · {packKind(items)} · {p.downloads} descargas
                           </span>
                         )}
                       </div>

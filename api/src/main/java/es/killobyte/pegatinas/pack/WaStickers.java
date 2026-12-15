@@ -11,10 +11,14 @@ import java.util.zip.ZipOutputStream;
 
 import org.springframework.stereotype.Component;
 
+import es.killobyte.pegatinas.media.AnimatedWebp;
 import es.killobyte.pegatinas.media.Storage;
 import es.killobyte.pegatinas.sticker.StickerDto;
 
-/** .wastickers: ZIP con title.txt, author.txt, tray.png (96×96) y los .webp. */
+/**
+ * .wastickers: ZIP con title.txt, author.txt, tray.png (96×96) y los .webp.
+ * WhatsApp no deja mezclar tipos en un pack, así que en uno mixto los estáticos van como animados.
+ */
 @Component
 class WaStickers {
 
@@ -30,9 +34,18 @@ class WaStickers {
 			text(zip, "title.txt", title);
 			text(zip, "author.txt", author);
 			file(zip, "tray.png", storage.tray(tray.id()));
+			boolean mixed = stickers.stream().anyMatch(StickerDto::animated) && stickers.stream().anyMatch(s -> !s.animated());
 			int n = 1;
 			for (StickerDto s : stickers) {
-				file(zip, "%02d_%s.webp".formatted(n++, s.id()), storage.sticker(s.id()));
+				String name = "%02d_%s.webp".formatted(n++, s.id());
+				if (mixed && !s.animated()) {
+					zip.putNextEntry(new ZipEntry(name));
+					zip.write(AnimatedWebp.fromStatic(Files.readAllBytes(storage.sticker(s.id()))));
+					zip.closeEntry();
+				}
+				else {
+					file(zip, name, storage.sticker(s.id()));
+				}
 			}
 		}
 	}

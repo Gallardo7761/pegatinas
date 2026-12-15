@@ -130,13 +130,7 @@ public class PackService {
 		}
 		var ordered = new ArrayList<StickerDto>(ids.size());
 		ids.forEach(id -> ordered.add(found.get(id)));
-		boolean animated = ordered.getFirst().animated();
-		if (ordered.stream().anyMatch(s -> s.animated() != animated)) {
-			throw ApiException.badRequest("WhatsApp no deja mezclar stickers animados y estáticos en un pack");
-		}
-		if (d.animated() != null && d.animated() != animated) {
-			throw ApiException.badRequest("El pack dice ser " + (d.animated() ? "animado" : "estático") + " pero sus stickers no");
-		}
+		boolean animated = ordered.stream().anyMatch(StickerDto::animated);
 		StickerDto tray = d.trayStickerId() == null ? ordered.getFirst() : found.get(d.trayStickerId());
 		if (tray == null) {
 			throw ApiException.badRequest("El icono del pack tiene que ser uno de sus stickers");
@@ -159,8 +153,13 @@ public class PackService {
 		var all = rows.stream().flatMap(r -> r.stickerIds().stream()).collect(Collectors.toSet());
 		Map<UUID, StickerDto> byId = stickers.findAll(all).stream().collect(Collectors.toMap(StickerDto::id, Function.identity()));
 		return rows.stream()
-			.map(r -> new PackDto(r.id(), r.name(), r.publisher(), r.trayStickerId(), r.stickerIds(), r.animated(), r.createdBy(),
-					r.createdAt(), r.downloads(), r.stickerIds().stream().map(byId::get).filter(s -> s != null).toList()))
+			.map(r -> {
+				List<StickerDto> live = r.stickerIds().stream().map(byId::get).filter(s -> s != null).toList();
+				// Los stickers pueden haber cambiado de tipo desde que se guardó el pack
+				boolean animated = live.isEmpty() ? r.animated() : live.stream().anyMatch(StickerDto::animated);
+				return new PackDto(r.id(), r.name(), r.publisher(), r.trayStickerId(), r.stickerIds(), animated, r.createdBy(),
+						r.createdAt(), r.downloads(), live);
+			})
 			.toList();
 	}
 }

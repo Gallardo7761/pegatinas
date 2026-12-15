@@ -115,7 +115,7 @@ public class StickerService {
 	}
 
 	public StickerDto update(UserDto user, UUID id, String rawMeta, MultipartFile file) {
-		StickerStore.Owned current = owned(user, id, "editarlo");
+		requireOwner(user, id, "editarlo");
 		Meta meta = parse(rawMeta == null ? "{}" : rawMeta);
 		String name = meta.name() == null ? "" : meta.name().strip().replaceAll("\\s+", " ");
 		if (name.isEmpty()) {
@@ -127,14 +127,6 @@ public class StickerService {
 		UUID fresh = UUID.randomUUID();
 		try {
 			MediaService.Result converted = file == null || file.isEmpty() ? null : convert(file, fresh, cleanName);
-			if (converted != null && converted.animated() != current.animated()) {
-				List<String> packs = store.packsOfOtherType(id, converted.animated());
-				if (!packs.isEmpty()) {
-					throw new ApiException(HttpStatus.CONFLICT, "Está en %s «%s», que es %s: WhatsApp no deja mezclar animados y estáticos"
-						.formatted(packs.size() == 1 ? "el pack" : "los packs", String.join("», «", packs),
-								current.animated() ? "animado" : "estático"));
-				}
-			}
 			tx.executeWithoutResult(s -> {
 				store.updateMeta(id, cleanName, emojis(meta), tags(meta));
 				if (converted != null) {
@@ -155,7 +147,7 @@ public class StickerService {
 	}
 
 	public void delete(UserDto user, UUID id) {
-		owned(user, id, "borrarlo");
+		requireOwner(user, id, "borrarlo");
 		delete(user, List.of(id));
 	}
 
@@ -172,12 +164,11 @@ public class StickerService {
 		return deleted;
 	}
 
-	private StickerStore.Owned owned(UserDto user, UUID id, String action) {
-		StickerStore.Owned s = store.owned(id).orElseThrow(() -> ApiException.notFound("Ese sticker no existe"));
-		if (!s.uploaderId().equals(user.id())) {
+	private void requireOwner(UserDto user, UUID id, String action) {
+		String uploader = store.uploaderOf(id).orElseThrow(() -> ApiException.notFound("Ese sticker no existe"));
+		if (!uploader.equals(user.id())) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "Solo quien subió el sticker puede " + action);
 		}
-		return s;
 	}
 
 	private MediaService.Result convert(MultipartFile file, UUID id, String label) {

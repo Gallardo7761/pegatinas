@@ -20,10 +20,9 @@ export function PackDialog({ items, onClose, onRemove, onSave, onDownload }) {
   }, [user])
 
   const tray = items.find((s) => s.id === trayId) ?? items[0]
-  const { tooFew, tooMany, mixed, animated } = packIssues(items)
+  const { tooFew, tooMany, kind } = packIssues(items)
   const checks = [
     { ok: !tooFew && !tooMany, label: `Entre ${PACK_MIN} y ${PACK_MAX} stickers (${items.length})` },
-    { ok: !mixed, label: 'Todos animados o todos estáticos' },
     { ok: name.trim().length > 0 && name.length <= 128, label: 'El pack tiene nombre' },
   ]
   const valid = checks.every((c) => c.ok)
@@ -32,7 +31,6 @@ export function PackDialog({ items, onClose, onRemove, onSave, onDownload }) {
     publisher: publisher.trim() || 'Pegatinas',
     trayStickerId: tray?.id,
     stickerIds: items.map((s) => s.id),
-    animated,
   }
 
   const run = (kind, fn) => async () => {
@@ -74,7 +72,7 @@ export function PackDialog({ items, onClose, onRemove, onSave, onDownload }) {
             <div>
               <strong>{name || 'Nombre del pack'}</strong>
               <span className="muted">
-                {publisher || 'Pegatinas'} · {items.length} stickers{animated ? ' · animado' : ''}
+                {publisher || 'Pegatinas'} · {items.length} stickers · {kind}
               </span>
             </div>
           </div>
@@ -102,6 +100,9 @@ export function PackDialog({ items, onClose, onRemove, onSave, onDownload }) {
               </li>
             ))}
           </ul>
+          {kind === 'mixto' && (
+            <p className="muted small">WhatsApp no mezcla tipos: los estáticos irán como animados que no se mueven.</p>
+          )}
         </div>
 
         <div>

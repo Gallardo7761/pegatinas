@@ -4,13 +4,16 @@ import { bouncy, spring } from '../motion'
 import { PACK_MAX, PACK_MIN } from '../api'
 import { StickerArt } from './Sticker'
 
-export function packIssues(items) {
+export function packKind(items) {
   const animated = items.filter((s) => s.animated).length
+  return animated === 0 ? 'estático' : animated === items.length ? 'animado' : 'mixto'
+}
+
+export function packIssues(items) {
   return {
     tooFew: items.length < PACK_MIN,
     tooMany: items.length > PACK_MAX,
-    mixed: animated > 0 && animated < items.length,
-    animated: animated > 0 && animated === items.length,
+    kind: packKind(items),
   }
 }
 
@@ -19,12 +22,8 @@ export function PackTray({ items, onClear, onOpen }) {
 }
 
 function Tray({ items, onClear, onOpen }) {
-  const { tooFew, mixed } = packIssues(items)
-  const hint = tooFew
-    ? `Añade ${PACK_MIN - items.length} más como mínimo`
-    : mixed
-      ? 'Mezclas animados y estáticos'
-      : 'Listo para empaquetar'
+  const { tooFew } = packIssues(items)
+  const hint = tooFew ? `Añade ${PACK_MIN - items.length} más como mínimo` : 'Listo para empaquetar'
 
   return (
     <motion.div
@@ -60,7 +59,7 @@ function Tray({ items, onClear, onOpen }) {
           </motion.span>
           <span className="muted">/{PACK_MAX}</span>
         </strong>
-        <span className={tooFew || mixed ? 'warn-text' : 'ok-text'}>{hint}</span>
+        <span className={tooFew ? 'warn-text' : 'ok-text'}>{hint}</span>
       </div>
       <button className="icon-btn" onClick={onClear} aria-label="Vaciar selección" title="Vaciar">
         <Trash2 size={18} />

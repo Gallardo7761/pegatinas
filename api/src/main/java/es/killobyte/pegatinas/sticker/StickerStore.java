@@ -145,14 +145,8 @@ public class StickerStore {
 			.list();
 	}
 
-	record Owned(UUID id, String uploaderId, boolean animated) {
-	}
-
-	Optional<Owned> owned(UUID id) {
-		return jdbc.sql("select id, uploader_id, animated from sticker where id = ?")
-			.param(id)
-			.query((rs, i) -> new Owned(rs.getObject("id", UUID.class), rs.getString("uploader_id"), rs.getBoolean("animated")))
-			.optional();
+	Optional<String> uploaderOf(UUID id) {
+		return jdbc.sql("select uploader_id from sticker where id = ?").param(id).query(String.class).optional();
 	}
 
 	void updateMeta(UUID id, String name, List<String> emojis, List<String> tags) {
@@ -171,14 +165,6 @@ public class StickerStore {
 			.param("format", format)
 			.param("size", (int) sizeBytes)
 			.update();
-	}
-
-	List<String> packsOfOtherType(UUID id, boolean animated) {
-		return jdbc.sql("select name from pack where :id = any(sticker_ids) and animated <> :animated order by created_at")
-			.param("id", id)
-			.param("animated", animated)
-			.query(String.class)
-			.list();
 	}
 
 	List<UUID> deleteOwned(Collection<UUID> ids, String uploaderId) {
