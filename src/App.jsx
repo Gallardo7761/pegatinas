@@ -8,6 +8,7 @@ import { PacksView } from './components/PacksView'
 import { PackTray } from './components/PackTray'
 import { useToast } from './components/Toast'
 import { UploadDialog } from './components/UploadDialog'
+import { refreshTags } from './useTags'
 
 export default function App() {
   const notify = useToast()
@@ -19,6 +20,7 @@ export default function App() {
   const [libraryKey, setLibraryKey] = useState(0)
   const [packsKey, setPacksKey] = useState(0)
   const [modal, setModal] = useState(null) // 'upload' | 'pack' | null
+  const [managing, setManaging] = useState(false)
 
   useEffect(() => {
     api
@@ -79,7 +81,6 @@ export default function App() {
     notify(`Pack «${pack.name}» guardado`, 'ok')
   }
 
-  // Una tanda; UploadDialog va llamando hasta acabar y luego avisa con uploaded()
   const upload = async (items) => {
     const created = await api.uploadStickers(items)
     remember(created)
@@ -87,12 +88,18 @@ export default function App() {
   }
 
   const uploaded = (count) => {
+    refreshTags()
     setLibraryKey((k) => k + 1)
     setView('library')
     notify(`${count} sticker${count === 1 ? '' : 's'} subido${count === 1 ? '' : 's'}`, 'ok')
   }
 
-  // Devuelve true si se borró, para que la lista lo quite sin volver a pedirla
+  const stickersDeleted = useCallback((ids) => {
+    const gone = new Set(ids)
+    setSelection((sel) => (sel.some((id) => gone.has(id)) ? sel.filter((id) => !gone.has(id)) : sel))
+  }, [])
+
+  // true si se borró
   const deletePack = async (pack) => {
     if (!confirm(`¿Borrar el pack «${pack.name}»? Los stickers se quedan en la biblioteca.`)) return false
     try {
@@ -110,13 +117,19 @@ export default function App() {
     const stickers = pack.stickers ?? []
     remember(stickers)
     setSelection(stickers.map((s) => s.id))
+    setManaging(false)
     setView('library')
     notify('Stickers cargados en el creador de packs')
   }
 
+  const changeView = (v) => {
+    setManaging(false)
+    setView(v)
+  }
+
   return (
-    <div className={`shell ${selected.length ? 'with-tray' : ''}`}>
-      <Header view={view} onView={setView} packCount={packTotal} onUpload={() => setModal('upload')} />
+    <div className={`shell ${selected.length || managing ? 'with-tray' : ''}`}>
+      <Header view={view} onView={changeView} packCount={packTotal} onUpload={() => setModal('upload')} />
 
       <main className="main">
         <AnimatePresence mode="wait" initial={false}>
@@ -134,6 +147,9 @@ export default function App() {
                 onSeen={remember}
                 onUpload={() => setModal('upload')}
                 refreshKey={libraryKey}
+                managing={managing}
+                onManage={setManaging}
+                onDeleted={stickersDeleted}
               />
             ) : (
               <PacksView
@@ -153,7 +169,7 @@ export default function App() {
 
       {USE_MOCK && <div className="mock-badge">Datos simulados</div>}
 
-      <PackTray items={selected} onClear={() => setSelection([])} onOpen={() => setModal('pack')} />
+      <PackTray items={managing ? [] : selected} onClear={() => setSelection([])} onOpen={() => setModal('pack')} />
 
       <AnimatePresence>
         {modal === 'pack' && selected.length > 0 && (

@@ -22,7 +22,6 @@ class PackStore {
 			from pack p join app_user u on u.id = p.created_by
 			""";
 
-	/** Fila sin stickers resueltos. */
 	record Row(UUID id, String name, String publisher, UUID trayStickerId, List<UUID> stickerIds, boolean animated,
 			UserDto createdBy, Instant createdAt, int downloads) {
 	}
@@ -49,7 +48,7 @@ class PackStore {
 			.update();
 	}
 
-	/** Página de keyset (created_at, id); pide limit + 1 filas para saber si hay más. */
+	/** Devuelve hasta limit + 1 filas: la de más indica que hay otra página. */
 	List<Row> page(Instant afterAt, UUID afterId, int limit) {
 		String where = afterAt == null ? "" : " where (p.created_at, p.id) < (:at, :id)";
 		var spec = jdbc.sql(SELECT + where + " order by p.created_at desc, p.id desc limit :limit").param("limit", limit + 1);

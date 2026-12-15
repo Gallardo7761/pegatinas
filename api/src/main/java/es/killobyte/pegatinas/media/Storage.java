@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -73,6 +74,23 @@ public class Storage {
 		}
 		catch (UnsupportedOperationException ignored) {
 			// sistema de ficheros sin permisos POSIX
+		}
+	}
+
+	public void replace(UUID from, UUID to) throws IOException {
+		publish(sticker(from), sticker(to));
+		publish(tray(from), tray(to));
+		List<Path> old;
+		List<Path> fresh;
+		try (var files = Files.list(originals)) {
+			var all = files.toList();
+			old = all.stream().filter(p -> p.getFileName().toString().startsWith(to + ".")).toList();
+			fresh = all.stream().filter(p -> p.getFileName().toString().startsWith(from + ".")).toList();
+		}
+		old.forEach(Storage::deleteQuietly);
+		for (Path p : fresh) {
+			String ext = p.getFileName().toString().substring(from.toString().length() + 1);
+			publish(p, original(to, ext));
 		}
 	}
 

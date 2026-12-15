@@ -154,6 +154,49 @@ export async function uploadStickers(items) {
   return created
 }
 
+export async function listTags() {
+  await wait(120)
+  const count = {}
+  stickers.forEach((s) => s.tags.forEach((t) => (count[t] = (count[t] ?? 0) + 1)))
+  return Object.entries(count).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, n]) => ({ tag, count: n }))
+}
+
+function mine(id) {
+  const s = stickers.find((x) => x.id === id)
+  if (!s) throw Object.assign(new Error('Ese sticker no existe'), { status: 404 })
+  if (s.uploader?.id !== session?.id) throw Object.assign(new Error('Solo quien subió el sticker puede tocarlo'), { status: 403 })
+  return s
+}
+
+export async function updateSticker(id, { name, tags, emojis, file }) {
+  await wait(file ? 800 : 300)
+  const s = mine(id)
+  const next = { ...s, name, tags, emojis, emoji: emojis[0] ?? s.emoji }
+  if (file) {
+    Object.assign(next, {
+      url: URL.createObjectURL(file),
+      mime: file.type,
+      animated: file.type === 'image/gif' || file.type.startsWith('video/'),
+      format: file.name.split('.').pop().toLowerCase(),
+    })
+  }
+  stickers = stickers.map((x) => (x.id === id ? next : x))
+  return next
+}
+
+export async function deleteSticker(id) {
+  await wait(250)
+  mine(id)
+  stickers = stickers.filter((x) => x.id !== id)
+}
+
+export async function deleteStickers(ids) {
+  await wait(400)
+  const deleted = stickers.filter((s) => ids.includes(s.id) && s.uploader?.id === session?.id).map((s) => s.id)
+  stickers = stickers.filter((s) => !deleted.includes(s.id))
+  return { deleted }
+}
+
 export async function listPacks({ cursor, limit = 12 } = {}) {
   await wait()
   return page(packs.map(withStickers), cursor, limit)

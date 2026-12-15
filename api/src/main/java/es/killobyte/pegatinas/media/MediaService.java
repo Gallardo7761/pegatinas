@@ -75,10 +75,7 @@ public class MediaService {
 	public record Result(boolean animated, String format, long sizeBytes) {
 	}
 
-	/**
-	 * Convierte {@code input} en el sticker {@code id}: escribe stickers/{id}.webp y trays/{id}.png
-	 * y mueve la entrada a originals/. Si falla, no deja nada a medias.
-	 */
+	/** Si falla, borra lo que haya escrito de {@code id}. */
 	public Result convert(Path input, UUID id) {
 		try {
 			if (!slots.tryAcquire(cfg.timeout().toMillis(), TimeUnit.MILLISECONDS)) {
@@ -189,7 +186,7 @@ public class MediaService {
 	record Run(String stdout, String stderr) {
 	}
 
-	/** Lanza un proceso sin shell, con timeout, leyendo stdout y stderr a la vez para que no se bloquee. */
+	// stdout y stderr se leen a la vez: si uno llena su buffer, el proceso se queda bloqueado
 	private Run run(List<String> cmd) {
 		Process proc;
 		try {

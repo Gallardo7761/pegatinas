@@ -3,11 +3,11 @@ import { ImagePlus, KeyRound, Lock, Trash2, UploadCloud } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { spring } from '../motion'
 import { useAuth } from '../auth'
+import { ACCEPT, isAnimated, MAX_MB, splitEmojis } from '../stickerForm'
 import { Modal } from './Modal'
+import { TagInput } from './TagInput'
 import { useToast } from './Toast'
 
-const ACCEPT = 'image/webp,image/png,image/gif,image/jpeg,video/webm,video/mp4'
-const MAX_MB = 8
 // Cloudflare (plan gratuito) corta peticiones de más de 100 MB y respuestas que tarden más de 100 s:
 // se sube en tandas pequeñas para no rozar ninguno de los dos
 const BATCH_FILES = 8
@@ -28,16 +28,13 @@ function toBatches(list) {
   if (cur.length) out.push(cur)
   return out
 }
-const isAnimated = (f) => f.type === 'image/gif' || f.type.startsWith('video/')
-const splitList = (s) => s.split(',').map((t) => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean)
-const splitEmojis = (s) => [...new Intl.Segmenter().segment(s.replace(/\s/g, ''))].map((x) => x.segment).slice(0, 3)
 
 export function UploadDialog({ onClose, onUpload, onUploaded }) {
   const { user, login, loading } = useAuth()
   const notify = useToast()
   const [progress, setProgress] = useState(null) // { done, total } mientras sube
   const [files, setFiles] = useState([])
-  const [sharedTags, setSharedTags] = useState('')
+  const [sharedTags, setSharedTags] = useState([])
   const [drag, setDrag] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
@@ -56,7 +53,7 @@ export function UploadDialog({ onClose, onUpload, onUploaded }) {
         previewUrl: URL.createObjectURL(file),
         name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
         emojis: '',
-        tags: '',
+        tags: [],
         animated: isAnimated(file),
         tooBig: file.size > MAX_MB * 1024 * 1024,
       }))
@@ -71,12 +68,13 @@ export function UploadDialog({ onClose, onUpload, onUploaded }) {
     })
 
   const ready = files.filter((f) => !f.tooBig)
+  const draftTags = [...new Set([...sharedTags, ...files.flatMap((f) => f.tags)])]
   const toItem = (f) => ({
     file: f.file,
     previewUrl: f.previewUrl,
     name: f.name.trim(),
     emojis: splitEmojis(f.emojis),
-    tags: [...new Set([...splitList(f.tags), ...splitList(sharedTags)])],
+    tags: [...new Set([...f.tags, ...sharedTags])].slice(0, 10),
     animated: f.animated,
   })
 
@@ -135,10 +133,10 @@ export function UploadDialog({ onClose, onUpload, onUploaded }) {
       footer={
         files.length > 0 && (
           <>
-            <label className="field inline grow">
-              <span>Etiquetas para todos</span>
-              <input value={sharedTags} onChange={(e) => setSharedTags(e.target.value)} placeholder="risa, grupo, 2026" />
-            </label>
+            <div className="field inline grow">
+              <label htmlFor="shared-tags">Etiquetas para todos</label>
+              <TagInput id="shared-tags" value={sharedTags} onChange={setSharedTags} extra={draftTags} placeholder="risa, grupo, 2026…" />
+            </div>
             <button className="btn primary" disabled={!ready.length || busy} onClick={submit}>
               <UploadCloud size={18} /> {busy
                 ? progress && progress.total > BATCH_FILES
@@ -195,7 +193,7 @@ export function UploadDialog({ onClose, onUpload, onUploaded }) {
                   placeholder="😂🔥 (hasta 3)"
                   title="WhatsApp asocia hasta 3 emojis a cada sticker"
                 />
-                <input className="input" value={f.tags} onChange={(e) => patch(f.id, { tags: e.target.value })} placeholder="etiquetas, separadas, por comas" />
+                <TagInput value={f.tags} onChange={(tags) => patch(f.id, { tags })} extra={draftTags} placeholder="Etiquetas…" />
                 {f.tooBig && <span className="warn-text small">Pesa más de {MAX_MB} MB</span>}
               </div>
               <button className="icon-btn" onClick={() => remove(f.id)} aria-label="Quitar">

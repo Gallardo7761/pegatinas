@@ -2,11 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const INITIAL = { items: [], cursor: null, hasMore: false, total: null, loading: true, loadingMore: false, error: null }
 
-/**
- * Lista paginada por cursor. `fetchPage(cursor)` debe devolver { items, nextCursor, total? }.
- * Al cambiar `deps` vuelve a la primera página (manteniendo los items viejos visibles hasta que llegan los nuevos)
- * y descarta respuestas que lleguen tarde de peticiones anteriores.
- */
+// fetchPage(cursor) → { items, nextCursor, total? }. Descarta las respuestas que lleguen tarde.
 export function usePaginated(fetchPage, deps) {
   const [state, setState] = useState(INITIAL)
   const stateRef = useRef(state)
@@ -52,7 +48,6 @@ export function usePaginated(fetchPage, deps) {
       .catch((error) => id === reqId.current && setState((p) => ({ ...p, loadingMore: false, error })))
   }, [])
 
-  // Para cambios locales (p. ej. borrar un pack) sin volver a pedir la lista
   const update = useCallback((fn) => setState((p) => ({ ...p, ...fn(p) })), [])
 
   return { ...state, loadMore, update }

@@ -31,7 +31,7 @@ class SecurityConfig {
 	SecurityFilterChain api(HttpSecurity http, LoginHandlers login) throws Exception {
 		http
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers(HttpMethod.GET, "/stickers", "/stickers/facets", "/files/**", "/packs", "/packs/*/download").permitAll()
+				.requestMatchers(HttpMethod.GET, "/stickers", "/stickers/facets", "/stickers/tags", "/files/**", "/packs", "/packs/*/download").permitAll()
 				.requestMatchers(HttpMethod.POST, "/packs/export").permitAll()
 				.requestMatchers("/auth/login", "/actuator/health/**", "/error").permitAll()
 				.anyRequest().authenticated())

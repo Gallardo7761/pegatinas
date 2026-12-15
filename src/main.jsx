@@ -10,7 +10,6 @@ import './styles.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {/* reducedMotion="user": respeta "reducir movimiento" del sistema */}
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <AuthProvider>

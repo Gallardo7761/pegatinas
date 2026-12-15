@@ -14,7 +14,7 @@ public class Urls {
 		this.base = contextPath;
 	}
 
-	public String sticker(UUID id) {
-		return base + "/files/stickers/" + id + ".webp";
+	public String sticker(UUID id, int version) {
+		return base + "/files/stickers/" + id + ".webp" + (version > 1 ? "?v=" + version : "");
 	}
 }

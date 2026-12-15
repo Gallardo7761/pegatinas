@@ -14,10 +14,7 @@ import org.springframework.stereotype.Component;
 import es.killobyte.pegatinas.media.Storage;
 import es.killobyte.pegatinas.sticker.StickerDto;
 
-/**
- * .wastickers: ZIP con title.txt, author.txt, tray.png (96×96) y los .webp.
- * Es lo que importan las apps de "stickers personales para WhatsApp".
- */
+/** .wastickers: ZIP con title.txt, author.txt, tray.png (96×96) y los .webp. */
 @Component
 class WaStickers {
 
@@ -52,7 +49,6 @@ class WaStickers {
 		zip.closeEntry();
 	}
 
-	/** Nombre de fichero seguro para Content-Disposition. */
 	static String filename(String name) {
 		String ascii = Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
 			.replaceAll("[^A-Za-z0-9 ._-]", "").strip().replaceAll("\\s+", "-");

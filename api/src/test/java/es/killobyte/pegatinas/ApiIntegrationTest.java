@@ -96,7 +96,6 @@ class ApiIntegrationTest {
 		mvc.perform(get("/packs")).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
 		mvc.perform(multipart("/stickers").file(file("a.png", png)).param("meta", "{}").with(csrf()))
 			.andExpect(status().isUnauthorized());
-		// Con sesión pero sin token CSRF tampoco
 		mvc.perform(multipart("/stickers").file(file("a.png", png)).param("meta", "{}").with(ANA)).andExpect(status().isForbidden());
 	}
 
@@ -235,7 +234,6 @@ class ApiIntegrationTest {
 		assertThat(pack.get("stickers").get(0).get("name").asString()).isEqualTo("Uno");
 		String packId = pack.get("id").asString();
 
-		// Descarga: zip con lo que espera el formato .wastickers, y cuenta descarga y usos
 		MvcResult async = mvc.perform(get("/packs/" + packId + "/download")).andExpect(request().asyncStarted()).andReturn();
 		MvcResult res = mvc.perform(asyncDispatch(async))
 			.andExpect(status().isOk())
@@ -254,13 +252,11 @@ class ApiIntegrationTest {
 		assertThat(packs.get("items").get(0).get("downloads").asInt()).isEqualTo(1);
 		assertThat(getJson("/stickers?sort=popular").get("items").get(0).get("uses").asInt()).isEqualTo(1);
 
-		// Exportar sin guardar (público)
 		MvcResult ex = mvc.perform(post("/packs/export").with(csrf()).contentType(MediaType.APPLICATION_JSON)
 			.content(draft("Al vuelo", statics, null))).andExpect(request().asyncStarted()).andReturn();
 		assertThat(unzip(mvc.perform(asyncDispatch(ex)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()))
 			.containsKey("tray.png");
 
-		// Borrar: solo quien lo creó
 		mvc.perform(delete("/packs/" + packId).with(BEA).with(csrf())).andExpect(status().isForbidden());
 		mvc.perform(delete("/packs/" + packId).with(ANA).with(csrf())).andExpect(status().isNoContent());
 		mvc.perform(get("/packs/" + packId + "/download")).andExpect(status().isNotFound());
@@ -278,6 +274,89 @@ class ApiIntegrationTest {
 		assertThat(p.get("stickerIds")).hasSize(3);
 		assertThat(p.get("stickers")).hasSize(2);
 		mvc.perform(get("/packs/" + packId + "/download")).andExpect(status().isConflict());
+	}
+
+	@Test
+	void onlyTheUploaderCanEditAStickerAndItsFile() throws Exception {
+		JsonNode st = upload(ANA, List.of(file("a.png", png)), List.of(meta("Viejo", List.of("uno"), List.of("😀"))));
+		String id = id(st, 0);
+		String oldUrl = st.get(0).get("url").asString();
+
+		mvc.perform(edit(id, meta("Robado", null, null), null).with(BEA).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(edit(id, meta("  ", null, null), null).with(ANA).with(csrf())).andExpect(status().isBadRequest());
+
+		JsonNode s = json.readTree(mvc.perform(edit(id, meta("Nuevo", List.of("#Dos", "tres"), List.of("🔥")), null).with(ANA).with(csrf()))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(s.get("name").asString()).isEqualTo("Nuevo");
+		assertThat(s.get("tags").toString()).isEqualTo("[\"dos\",\"tres\"]");
+		assertThat(s.get("emojis").toString()).isEqualTo("[\"🔥\"]");
+		assertThat(s.get("url").asString()).isEqualTo(oldUrl);
+
+		long before = countFiles();
+		mvc.perform(edit(id, meta("Nuevo", null, null), new MockMultipartFile("file", "x.txt", "text/plain", "hola".getBytes()))
+			.with(ANA).with(csrf())).andExpect(status().isUnprocessableContent());
+		assertThat(countFiles()).isEqualTo(before);
+		assertThat(getJson("/stickers").get("items").get(0).get("tags")).hasSize(2);
+
+		JsonNode g = json.readTree(mvc.perform(edit(id, meta("Animado", null, null), new MockMultipartFile("file", "b.gif", "image/gif", gif))
+			.with(ANA).with(csrf())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(g.get("animated").asBoolean()).isTrue();
+		assertThat(g.get("format").asString()).isEqualTo("gif");
+		assertThat(g.get("url").asString()).isNotEqualTo(oldUrl).endsWith("?v=2");
+		assertThat(countFiles()).isEqualTo(before);
+		try (var originals = Files.list(storage.resolve("originals"))) {
+			assertThat(originals.map(p -> p.getFileName().toString()).filter(n -> n.startsWith(id))).containsExactly(id + ".gif");
+		}
+		mvc.perform(get(g.get("url").asString().substring("/api".length()))).andExpect(status().isOk());
+		assertThat(getJson("/stickers/tags")).isEmpty();
+	}
+
+	@Test
+	void replacingTheFileCannotBreakAPack() throws Exception {
+		JsonNode st = upload(ANA, List.of(file("1.png", png), file("2.png", png), file("3.png", png)),
+				List.of(meta("Uno", null, null), meta("Dos", null, null), meta("Tres", null, null)));
+		postPack(ANA, draft("Estático", List.of(id(st, 0), id(st, 1), id(st, 2)), null)).andExpect(status().isCreated());
+		mvc.perform(edit(id(st, 0), meta("Uno", null, null), new MockMultipartFile("file", "b.gif", "image/gif", gif))
+			.with(ANA).with(csrf()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("«Estático»")));
+		assertThat(getJson("/stickers?type=animated").get("total").asInt()).isZero();
+		mvc.perform(edit(id(st, 0), meta("Uno", null, null), new MockMultipartFile("file", "a.png", "image/png", png))
+			.with(ANA).with(csrf())).andExpect(status().isOk());
+	}
+
+	@Test
+	void stickersAreDeletedOnlyByTheirUploader() throws Exception {
+		JsonNode ana = upload(ANA, List.of(file("1.png", png), file("2.png", png), file("3.png", png)),
+				List.of(meta("Uno", List.of("x"), null), meta("Dos", List.of("x", "y"), null), meta("Tres", null, null)));
+		JsonNode bea = upload(BEA, List.of(file("4.png", png)), List.of(meta("Cuatro", List.of("y"), null)));
+		long files = countFiles();
+
+		mvc.perform(delete("/stickers/" + id(ana, 0)).with(BEA).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(delete("/stickers/" + id(ana, 0)).with(ANA).with(csrf())).andExpect(status().isNoContent());
+		mvc.perform(delete("/stickers/" + id(ana, 0)).with(ANA).with(csrf())).andExpect(status().isNotFound());
+		mvc.perform(get("/files/stickers/" + id(ana, 0) + ".webp")).andExpect(status().isNotFound());
+
+		String body = json.writeValueAsString(Map.of("ids", List.of(id(ana, 1), id(ana, 2), id(bea, 0))));
+		mvc.perform(post("/stickers/delete").with(ANA).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+		JsonNode res = json.readTree(mvc.perform(post("/stickers/delete").with(ANA).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content(body)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+		assertThat(res.get("deleted")).hasSize(2);
+		JsonNode left = getJson("/stickers");
+		assertThat(left.get("total").asInt()).isEqualTo(1);
+		assertThat(left.get("items").get(0).get("name").asString()).isEqualTo("Cuatro");
+		assertThat(getJson("/stickers/tags").toString()).isEqualTo("[{\"tag\":\"y\",\"count\":1}]");
+		assertThat(countFiles()).isEqualTo(files - 3 * 3); // webp, tray y original
+	}
+
+	private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder edit(String id, String meta,
+			MockMultipartFile file) {
+		var req = multipart(org.springframework.http.HttpMethod.PATCH, "/stickers/" + id);
+		if (file != null) {
+			req.file(file);
+		}
+		req.param("meta", meta);
+		return req;
 	}
 
 	@Test

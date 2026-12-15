@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,7 +26,7 @@ import es.killobyte.pegatinas.user.UserDto;
 public class StickerStore {
 
 	private static final String SELECT = """
-			select s.id, s.name, s.emojis, s.tags, s.animated, s.format, s.created_at, s.uses,
+			select s.id, s.name, s.emojis, s.tags, s.animated, s.format, s.created_at, s.uses, s.version,
 			       u.id as u_id, u.name as u_name, u.color as u_color
 			from sticker s join app_user u on u.id = s.uploader_id
 			""";
@@ -144,6 +145,59 @@ public class StickerStore {
 			.list();
 	}
 
+	record Owned(UUID id, String uploaderId, boolean animated) {
+	}
+
+	Optional<Owned> owned(UUID id) {
+		return jdbc.sql("select id, uploader_id, animated from sticker where id = ?")
+			.param(id)
+			.query((rs, i) -> new Owned(rs.getObject("id", UUID.class), rs.getString("uploader_id"), rs.getBoolean("animated")))
+			.optional();
+	}
+
+	void updateMeta(UUID id, String name, List<String> emojis, List<String> tags) {
+		jdbc.sql("update sticker set name = :name, emojis = :emojis, tags = :tags where id = :id")
+			.param("id", id)
+			.param("name", name)
+			.param("emojis", emojis.toArray(String[]::new))
+			.param("tags", tags.toArray(String[]::new))
+			.update();
+	}
+
+	void updateFile(UUID id, boolean animated, String format, long sizeBytes) {
+		jdbc.sql("update sticker set animated = :animated, format = :format, size_bytes = :size, version = version + 1 where id = :id")
+			.param("id", id)
+			.param("animated", animated)
+			.param("format", format)
+			.param("size", (int) sizeBytes)
+			.update();
+	}
+
+	List<String> packsOfOtherType(UUID id, boolean animated) {
+		return jdbc.sql("select name from pack where :id = any(sticker_ids) and animated <> :animated order by created_at")
+			.param("id", id)
+			.param("animated", animated)
+			.query(String.class)
+			.list();
+	}
+
+	List<UUID> deleteOwned(Collection<UUID> ids, String uploaderId) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql("delete from sticker where id = any(:ids) and uploader_id = :uploader returning id")
+			.param("ids", ids.toArray(UUID[]::new))
+			.param("uploader", uploaderId)
+			.query(UUID.class)
+			.list();
+	}
+
+	List<TagCount> allTags() {
+		return jdbc.sql("select t, count(*) as n from sticker, unnest(tags) t group by t order by n desc, t")
+			.query((rs, i) -> new TagCount(rs.getString("t"), rs.getLong("n")))
+			.list();
+	}
+
 	public void incrementUses(Collection<UUID> ids) {
 		if (!ids.isEmpty()) {
 			jdbc.sql("update sticker set uses = uses + 1 where id = any(:ids)").param("ids", ids.toArray(UUID[]::new)).update();
@@ -152,7 +206,7 @@ public class StickerStore {
 
 	private StickerDto map(ResultSet rs, int i) throws SQLException {
 		UUID id = rs.getObject("id", UUID.class);
-		return new StickerDto(id, rs.getString("name"), urls.sticker(id), "image/webp",
+		return new StickerDto(id, rs.getString("name"), urls.sticker(id, rs.getInt("version")), "image/webp",
 				List.of((String[]) rs.getArray("emojis").getArray()), List.of((String[]) rs.getArray("tags").getArray()),
 				rs.getBoolean("animated"), rs.getString("format"),
 				new UserDto(rs.getString("u_id"), rs.getString("u_name"), null, rs.getString("u_color")),

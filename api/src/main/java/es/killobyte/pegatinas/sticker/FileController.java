@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import es.killobyte.pegatinas.media.Storage;
 
-/** Un id nunca cambia de contenido, así que caché larga e inmutable. */
+/** Caché inmutable: al sustituir el fichero cambia el ?v= de la URL. */
 @RestController
 class FileController {
 

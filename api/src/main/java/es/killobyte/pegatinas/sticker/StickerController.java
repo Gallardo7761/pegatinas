@@ -1,13 +1,18 @@
 package es.killobyte.pegatinas.sticker;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,6 +43,34 @@ class StickerController {
 	@GetMapping("/facets")
 	StickerService.Facets facets() {
 		return stickers.facets();
+	}
+
+	@GetMapping("/tags")
+	List<StickerStore.TagCount> tags() {
+		return stickers.tags();
+	}
+
+	@PatchMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	StickerDto update(@PathVariable UUID id, @RequestParam("meta") String meta,
+			@RequestParam(name = "file", required = false) MultipartFile file, Authentication auth) {
+		return stickers.update(users.current(auth), id, meta, file);
+	}
+
+	@DeleteMapping("/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void delete(@PathVariable UUID id, Authentication auth) {
+		stickers.delete(users.current(auth), id);
+	}
+
+	record DeleteRequest(List<UUID> ids) {
+	}
+
+	record DeleteResult(List<UUID> deleted) {
+	}
+
+	@PostMapping("/delete")
+	DeleteResult deleteMany(@RequestBody DeleteRequest req, Authentication auth) {
+		return new DeleteResult(stickers.delete(users.current(auth), req == null ? null : req.ids()));
 	}
 
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

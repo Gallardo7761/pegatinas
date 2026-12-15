@@ -32,6 +32,7 @@ public class StickerService {
 	static final int MAX_TAGS = 10;
 	static final int MAX_TAG_LENGTH = 40;
 	static final int MAX_EMOJIS = 3;
+	static final int MAX_BATCH_DELETE = 200;
 
 	private final StickerStore store;
 	private final MediaService media;
@@ -107,6 +108,93 @@ public class StickerService {
 		}
 		var byId = store.findAll(created.stream().map(StickerStore.NewSticker::id).toList());
 		return created.stream().map(c -> byId.stream().filter(s -> s.id().equals(c.id())).findFirst().orElseThrow()).toList();
+	}
+
+	public List<StickerStore.TagCount> tags() {
+		return store.allTags();
+	}
+
+	public StickerDto update(UserDto user, UUID id, String rawMeta, MultipartFile file) {
+		StickerStore.Owned current = owned(user, id, "editarlo");
+		Meta meta = parse(rawMeta == null ? "{}" : rawMeta);
+		String name = meta.name() == null ? "" : meta.name().strip().replaceAll("\\s+", " ");
+		if (name.isEmpty()) {
+			throw ApiException.badRequest("El nombre no puede quedar vacío");
+		}
+		String cleanName = name.length() > 128 ? name.substring(0, 128) : name;
+
+		// El fichero nuevo se convierte con otro id y solo pisa al actual si todo va bien
+		UUID fresh = UUID.randomUUID();
+		try {
+			MediaService.Result converted = file == null || file.isEmpty() ? null : convert(file, fresh, cleanName);
+			if (converted != null && converted.animated() != current.animated()) {
+				List<String> packs = store.packsOfOtherType(id, converted.animated());
+				if (!packs.isEmpty()) {
+					throw new ApiException(HttpStatus.CONFLICT, "Está en %s «%s», que es %s: WhatsApp no deja mezclar animados y estáticos"
+						.formatted(packs.size() == 1 ? "el pack" : "los packs", String.join("», «", packs),
+								current.animated() ? "animado" : "estático"));
+				}
+			}
+			tx.executeWithoutResult(s -> {
+				store.updateMeta(id, cleanName, emojis(meta), tags(meta));
+				if (converted != null) {
+					store.updateFile(id, converted.animated(), converted.format(), converted.sizeBytes());
+					try {
+						storage.replace(fresh, id);
+					}
+					catch (IOException e) {
+						throw new UncheckedIOException(e);
+					}
+				}
+			});
+		}
+		finally {
+			storage.delete(fresh);
+		}
+		return store.findAll(List.of(id)).getFirst();
+	}
+
+	public void delete(UserDto user, UUID id) {
+		owned(user, id, "borrarlo");
+		delete(user, List.of(id));
+	}
+
+	/** Ignora los que no sean de {@code user}. */
+	public List<UUID> delete(UserDto user, List<UUID> ids) {
+		if (ids == null || ids.stream().anyMatch(java.util.Objects::isNull)) {
+			throw ApiException.badRequest("Faltan los stickers a borrar");
+		}
+		if (ids.size() > MAX_BATCH_DELETE) {
+			throw ApiException.badRequest("Como mucho " + MAX_BATCH_DELETE + " stickers de una vez");
+		}
+		List<UUID> deleted = tx.execute(s -> store.deleteOwned(new LinkedHashSet<>(ids), user.id()));
+		deleted.forEach(storage::delete);
+		return deleted;
+	}
+
+	private StickerStore.Owned owned(UserDto user, UUID id, String action) {
+		StickerStore.Owned s = store.owned(id).orElseThrow(() -> ApiException.notFound("Ese sticker no existe"));
+		if (!s.uploaderId().equals(user.id())) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Solo quien subió el sticker puede " + action);
+		}
+		return s;
+	}
+
+	private MediaService.Result convert(MultipartFile file, UUID id, String label) {
+		Path tmp = storage.newTemp(".upload");
+		try {
+			file.transferTo(tmp);
+			return media.convert(tmp, id);
+		}
+		catch (MediaException e) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "«" + label + "»: " + e.getMessage());
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		finally {
+			Storage.deleteQuietly(tmp);
+		}
 	}
 
 	private Meta parse(String raw) {

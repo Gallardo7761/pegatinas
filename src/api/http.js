@@ -60,7 +60,6 @@ export function login() {
 
 export const logout = () => http('/auth/logout', { method: 'POST' })
 
-// Omite vacíos y el 'all' por defecto: /stickers?type=animated&cursor=…&limit=24
 function qs(params) {
   const u = new URLSearchParams()
   Object.entries(params).forEach(([k, v]) => v != null && v !== '' && v !== 'all' && u.set(k, v))
@@ -83,12 +82,22 @@ export function uploadStickers(items) {
   return http('/stickers', { method: 'POST', body: fd })
 }
 
+export function updateSticker(id, { name, tags, emojis, file }) {
+  const fd = new FormData()
+  fd.append('meta', JSON.stringify({ name, tags, emojis }))
+  if (file) fd.append('file', file)
+  return http(`/stickers/${id}`, { method: 'PATCH', body: fd })
+}
+export const deleteSticker = (id) => http(`/stickers/${id}`, { method: 'DELETE' })
+// → { deleted: [ids] }; ignora los que no son del usuario
+export const deleteStickers = (ids) => http('/stickers/delete', json('POST', { ids }))
+export const listTags = () => http('/stickers/tags')
+
 export const listPacks = (params = {}) => http(`/packs${qs(params)}`)
 export const createPack = (draft) => http('/packs', json('POST', draft))
 export const deletePack = (id) => http(`/packs/${id}`, { method: 'DELETE' })
 
-// Pack guardado → GET /packs/:id/download; borrador de la bandeja → POST /packs/export.
-// Siempre por fetch, para poder enseñar el error (p. ej. pack al que le faltan stickers) en vez de navegar a un JSON.
+// Por fetch y no navegando, para poder enseñar el error
 export async function downloadPack(pack) {
   const res = pack.id
     ? await request(`/packs/${pack.id}/download`)

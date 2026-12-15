@@ -3,7 +3,6 @@ dist
 api
 .git
 .gitea
-.claude
 .env*.local
 compose.yaml
 Dockerfile
