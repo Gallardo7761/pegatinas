@@ -1,9 +1,12 @@
 package es.killobyte.pegatinas.media;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * Convierte un WebP estático en uno animado cuyos fotogramas son la misma imagen, para meterlo en un pack de
@@ -16,6 +19,16 @@ public final class AnimatedWebp {
 	static final int FRAME_MS = 1000;
 
 	private AnimatedWebp() {
+	}
+
+	public static boolean isAnimated(Path webp) throws IOException {
+		byte[] h = new byte[21];
+		try (var in = Files.newInputStream(webp)) {
+			if (in.readNBytes(h, 0, h.length) < h.length) {
+				return false;
+			}
+		}
+		return fourcc(h, 0).equals("RIFF") && fourcc(h, 8).equals("WEBP") && fourcc(h, 12).equals("VP8X") && (h[20] & 0x02) != 0;
 	}
 
 	public static byte[] fromStatic(byte[] webp) {

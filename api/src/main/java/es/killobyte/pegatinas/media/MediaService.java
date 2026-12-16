@@ -89,13 +89,24 @@ public class MediaService {
 		Path out = storage.newTemp(".webp");
 		try {
 			Probe probe = probe(input);
-			long size = probe.animated() ? encodeAnimated(input, probe, out) : encodeStatic(input, probe, out);
+			boolean animated = probe.animated();
+			long size;
+			if (animated) {
+				size = encodeAnimated(input, probe, out);
+				if (!AnimatedWebp.isAnimated(out)) {
+					animated = false;
+					size = encodeStatic(input, probe, out);
+				}
+			}
+			else {
+				size = encodeStatic(input, probe, out);
+			}
 			storage.publish(out, storage.sticker(id));
 			run(List.of(cfg.ffmpeg(), "-v", "error", "-y", "-i", storage.sticker(id).toString(), "-frames:v", "1",
 					"-vf", "scale=%1$d:%1$d:flags=lanczos".formatted(TRAY), "-c:v", "png", "-compression_level", "9",
 					"-f", "image2", storage.tray(id).toString()));
 			storage.publish(input, storage.original(id, probe.format()));
-			return new Result(probe.animated(), probe.format(), size);
+			return new Result(animated, probe.format(), size);
 		}
 		catch (IOException e) {
 			storage.delete(id);

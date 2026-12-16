@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -34,11 +35,15 @@ class WaStickers {
 			text(zip, "title.txt", title);
 			text(zip, "author.txt", author);
 			file(zip, "tray.png", storage.tray(tray.id()));
-			boolean mixed = stickers.stream().anyMatch(StickerDto::animated) && stickers.stream().anyMatch(s -> !s.animated());
-			int n = 1;
+			var animated = new ArrayList<Boolean>(stickers.size());
 			for (StickerDto s : stickers) {
-				String name = "%02d_%s.webp".formatted(n++, s.id());
-				if (mixed && !s.animated()) {
+				animated.add(AnimatedWebp.isAnimated(storage.sticker(s.id())));
+			}
+			boolean mixed = animated.contains(true) && animated.contains(false);
+			for (int i = 0; i < stickers.size(); i++) {
+				StickerDto s = stickers.get(i);
+				String name = "%02d_%s.webp".formatted(i + 1, s.id());
+				if (mixed && !animated.get(i)) {
 					zip.putNextEntry(new ZipEntry(name));
 					zip.write(AnimatedWebp.fromStatic(Files.readAllBytes(storage.sticker(s.id()))));
 					zip.closeEntry();

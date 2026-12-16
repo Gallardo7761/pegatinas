@@ -68,6 +68,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .btn:not(:disabled):active { transform: scale(0.96); }
+a.btn { text-decoration: none; color: inherit; }
 .btn.primary {
   background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent), var(--accent-light) 35%));
   color: var(--accent-ink);
