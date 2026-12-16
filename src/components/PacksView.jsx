@@ -13,7 +13,7 @@ const PAGE_SIZE = 12
 const ANDROID = /Android/i.test(navigator.userAgent)
 const APK_URL = 'https://cdn.killobyte.es/files/pegatinas/pegatinas.apk'
 const importUrl = (id) =>
-  `intent://importar?pack=${id}#Intent;scheme=pegatinas;package=es.killobyte.pegatinas;` +
+  `intent://importar?pack=${id}#Intent;scheme=pegatinas;` +
   `S.browser_fallback_url=${encodeURIComponent(APK_URL)};end`
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
